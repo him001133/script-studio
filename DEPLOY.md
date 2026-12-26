@@ -56,6 +56,12 @@ fly deploy
   starts with the username, for example `rahul-1a2b3c4d`. On a host without a
   persistent disk, accounts and films are lost at each restart. Mount a disk
   (Render Standard plan) to keep them.
+- The voice has a backup chain. The studio tries the chosen edge-tts voice
+  first. If that service blocks the server or sends no audio, `make_film.py`
+  makes the whole film again with the Google Translate voice (`gTTS`, no key
+  needed, needs outbound internet). If Google also fails, it uses the offline
+  `espeak-ng` voice in the image. The film card then says "Backup voice".
+  Set `TTS_FORCE_BACKUP=1` to skip edge-tts and use the backup voice at once.
 - The sample film (`part 5/out/...`) is not in the image. A new install shows
   only the films that users make.
 - Set the environment variable `PORT` only if the host needs a different port.

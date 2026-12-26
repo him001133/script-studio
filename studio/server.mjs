@@ -371,6 +371,7 @@ async function runQueue() {
     job.cues = data.cues.length;
     job.language = data.language;
     job.voice = data.voice;
+    job.voiceEngine = data.voiceEngine || 'edge';
     fs.copyFileSync(path.join(dir, 'data.json'), path.join(SCENE_JOBS, job.id + '.json'));
 
     job.status = 'rendering';
@@ -404,7 +405,7 @@ async function runQueue() {
     job.progress = 0;
     job.stage = 'Render failed';
     job.error = voiceBusy
-      ? 'The voice service is busy or blocked the server for a moment. Press Make the video again in a few minutes.'
+      ? 'The main voice service did not answer, and the backup voices failed too. Press Make the video again in a few minutes.'
       : msg.slice(0, 900);
     saveJobs();
   } finally {

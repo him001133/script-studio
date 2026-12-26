@@ -234,11 +234,12 @@ function card(j) {
   const thumb = j.thumb ? `<img src="${j.thumb}" alt="" />` : '';
   const play = j.status === 'done' ? `<div class="play"><span>▶</span></div>` : '';
   const badge = j.seed ? `<div class="badge">Sample film</div>` : '';
+  const backup = j.voiceEngine === 'gtts' ? ' · Backup voice (Google)' : j.voiceEngine === 'espeak' ? ' · Backup voice (offline)' : '';
   el.innerHTML = `
     <div class="thumb" data-open="${j.status === 'done' ? j.id : ''}">${thumb}${play}${badge}</div>
     <div class="body">
       <h3>${esc(j.title)}</h3>
-      <div class="meta">${j.language === 'hindi' ? 'Hindi' : j.language === 'english' ? 'English' : ''} · ${new Date(j.createdAt).toLocaleDateString()}</div>
+      <div class="meta">${j.language === 'hindi' ? 'Hindi' : j.language === 'english' ? 'English' : ''} · ${new Date(j.createdAt).toLocaleDateString()}${backup}</div>
       <div class="fid" title="Film ID">${esc(j.id)}</div>
       <div class="bar"><i style="width:${j.status === 'done' ? 100 : (j.progress || 0)}%"></i></div>
       <div class="status">${statusText(j)}</div>

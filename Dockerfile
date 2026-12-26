@@ -8,8 +8,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PORT=3000
 
 # ffmpeg encodes the films. Node runs the studio server.
+# espeak-ng is the offline backup voice. It works when no voice service can be reached.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg nodejs npm libatomic1 \
+ && apt-get install -y --no-install-recommends ffmpeg nodejs npm libatomic1 espeak-ng \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -18,7 +19,7 @@ WORKDIR /app
 # It captures frames with the headless Chromium shell from Playwright.
 RUN python3 -m venv /app/.venv \
  && /app/.venv/bin/pip install --upgrade pip \
- && /app/.venv/bin/pip install "edge-tts>=7" "playwright>=1.50" "numpy>=2" "soundfile>=0.13" \
+ && /app/.venv/bin/pip install "edge-tts>=7" "gTTS>=2.5" "playwright>=1.50" "numpy>=2" "soundfile>=0.13" \
  && /app/.venv/bin/playwright install --with-deps --only-shell chromium \
  && mkdir -p /app/.tools/bin \
  && ln -s "$(command -v ffmpeg)" /app/.tools/bin/ffmpeg
