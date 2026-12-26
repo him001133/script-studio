@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Script Studio — type a topic, get a finished video</title>
+<meta name="description" content="Type a topic and get a finished video with Hindi narration, captions and 3D visuals. Pick 9:16 or 16:9 and one of 19 voices." />
+<style>
+  @font-face{font-family:'Noto Sans Devanagari';src:url('/fonts/NotoSansDevanagari.ttf') format('truetype');font-weight:100 900;font-display:swap;}
+  :root{
+    --bg:#07090f; --card:#0e1420; --line:#1d2637; --gold:#ffd23a;
+    --text:#e8eefc; --mute:#8b98ad; --ok:#39d98a;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:radial-gradient(1200px 700px at 80% -10%, #16233a 0%, #07090f 55%) no-repeat #07090f;color:var(--text);font-family:'Noto Sans Devanagari',Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.55}
+  a{color:inherit}
+  nav{max-width:1120px;margin:0 auto;padding:22px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px;text-decoration:none}
+  .logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--gold),#ff9d2e);box-shadow:0 0 26px rgba(255,210,58,.35);flex:none}
+  .brand b{font-size:19px;letter-spacing:.3px}
+  .nav-links{margin-left:auto;display:flex;align-items:center;gap:22px;font-size:14px;color:var(--mute);flex-wrap:wrap}
+  .nav-links a{text-decoration:none}
+  .nav-links a:hover{color:var(--text)}
+  .btn{display:inline-block;font:inherit;font-weight:600;text-decoration:none;border-radius:12px;padding:12px 20px;border:1px solid var(--line);background:#0a101b;color:var(--text);cursor:pointer;font-size:14px}
+  .btn:hover{border-color:#3a4c6d}
+  .btn.gold{background:linear-gradient(135deg,var(--gold),#ffb02e);color:#1a1200;border:0;box-shadow:0 10px 30px rgba(255,178,46,.22)}
+  .btn.gold:hover{filter:brightness(1.06)}
+  .btn.big{padding:15px 26px;font-size:15px}
+  main{max-width:1120px;margin:0 auto;padding:0 24px}
+  .hero{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;padding:46px 0 64px}
+  @media (max-width:880px){.hero{grid-template-columns:1fr;padding:26px 0 40px}.nav-links{gap:14px}}
+  .tag{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);border:1px solid rgba(255,210,58,.28);background:rgba(255,210,58,.06);border-radius:999px;padding:6px 12px;margin-bottom:18px}
+  .tag i{width:6px;height:6px;border-radius:50%;background:var(--gold);display:inline-block}
+  h1{font-size:clamp(34px,5vw,56px);line-height:1.08;letter-spacing:-.5px;margin:0 0 18px}
+  h1 span{color:var(--gold)}
+  .lead{color:var(--mute);font-size:17px;max-width:520px;margin:0 0 28px}
+  .cta{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .cta small{display:block;width:100%;color:var(--mute);font-size:12px;margin-top:4px}
+  .phone-wrap{display:flex;justify-content:center;gap:16px;align-items:center;position:relative}
+  .phone{width:200px;aspect-ratio:9/16;border-radius:26px;border:1px solid #2a3a55;background:#05070c;padding:8px;box-shadow:0 30px 80px rgba(0,0,0,.55), 0 0 60px rgba(255,210,58,.08);transform:rotate(-3deg);flex:none}
+  .phone .screen{width:100%;height:100%;border-radius:19px;overflow:hidden;position:relative;background:radial-gradient(circle at 50% 35%, #3b2c12 0%, #141a26 50%, #07090f 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px}
+  .phone .screen:before,.phone .screen:after{content:"";position:absolute;width:150%;height:1px;background:linear-gradient(90deg,transparent,rgba(255,210,58,.55),transparent);left:-25%}
+  .phone .screen:before{top:34%;transform:rotate(12deg)}
+  .phone .screen:after{top:64%;transform:rotate(-8deg)}
+  .phone .screen h4{margin:0;font-size:15px;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.8);z-index:1}
+  .phone .screen p{margin:6px 0 0;font-size:10px;color:var(--gold);z-index:1;letter-spacing:.04em}
+  .phone .cap{position:absolute;bottom:20px;left:10px;right:10px;font-size:11px;font-weight:700;color:#fff;text-shadow:0 2px 6px #000;z-index:1}
+  .phone.wide{width:300px;aspect-ratio:16/9;transform:rotate(2.5deg);border-radius:18px;padding:6px;display:none}
+  .phone.wide .screen{border-radius:12px}
+  @media (min-width:1060px){.phone.wide{display:block}}
+  .stats{display:flex;gap:34px;flex-wrap:wrap;margin:40px 0 0;padding-top:26px;border-top:1px solid var(--line)}
+  .stats div b{display:block;font-size:24px;color:var(--gold)}
+  .stats div span{color:var(--mute);font-size:13px}
+  section{padding:56px 0;border-top:1px solid var(--line)}
+  .kicker{color:var(--gold);font-size:12px;text-transform:uppercase;letter-spacing:.14em;margin:0 0 10px}
+  h2{font-size:clamp(24px,3vw,32px);margin:0 0 12px;letter-spacing:-.2px}
+  .sub{color:var(--mute);max-width:620px;margin:0 0 32px}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  @media (max-width:800px){.steps{grid-template-columns:1fr}}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,0)),var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}
+  .card .num{width:30px;height:30px;border-radius:9px;background:rgba(255,210,58,.12);color:var(--gold);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;margin-bottom:14px}
+  .card h3{margin:0 0 8px;font-size:17px}
+  .card p{margin:0;color:var(--mute);font-size:14px}
+  .feats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media (max-width:900px){.feats{grid-template-columns:repeat(2,1fr)}}
+  @media (max-width:560px){.feats{grid-template-columns:1fr}}
+  .feat{display:flex;gap:12px;padding:18px;border:1px solid var(--line);border-radius:14px;background:#0a101b}
+  .feat .dot{width:8px;height:8px;border-radius:50%;background:var(--gold);margin-top:8px;flex:none}
+  .feat b{display:block;font-size:14px;margin-bottom:3px}
+  .feat span{color:var(--mute);font-size:13px}
+  .voice-groups{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  @media (max-width:800px){.voice-groups{grid-template-columns:1fr}}
+  .vg h3{margin:0 0 12px;font-size:14px;color:var(--mute);font-weight:500;letter-spacing:.04em;text-transform:uppercase}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{font-size:13px;border:1px solid var(--line);background:#0a101b;border-radius:999px;padding:7px 13px}
+  .chip.hi{border-color:rgba(255,210,58,.35);color:var(--gold)}
+  .formats{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:26px}
+  @media (max-width:800px){.formats{grid-template-columns:1fr}}
+  .fmt{display:flex;align-items:center;gap:18px}
+  .fmt .box{width:64px;border:1px solid #2a3a55;border-radius:8px;background:#0a101b;flex:none}
+  .fmt .box.p{aspect-ratio:9/16;height:110px;width:auto}
+  .fmt .box.w{aspect-ratio:16/9;width:110px}
+  .fmt b{display:block;margin-bottom:4px}
+  .fmt span{color:var(--mute);font-size:13px}
+  .faq{display:grid;gap:10px;max-width:760px}
+  details{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:#0a101b}
+  summary{cursor:pointer;font-size:14px;font-weight:600}
+  details p{margin:10px 0 0;color:var(--mute);font-size:14px}
+  .band{background:linear-gradient(135deg,rgba(255,210,58,.12),rgba(255,157,46,.04));border:1px solid rgba(255,210,58,.25);border-radius:22px;padding:38px;display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;margin:20px 0 56px}
+  .band h2{margin:0 0 6px}
+  .band p{margin:0;color:var(--mute)}
+  footer{border-top:1px solid var(--line);color:var(--mute);font-size:13px}
+  footer .in{max-width:1120px;margin:0 auto;padding:24px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  footer a{text-decoration:none}
+  footer a:hover{color:var(--text)}
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="brand" href="/"><span class="logo"></span><b>Script Studio</b></a>
+  <div class="nav-links">
+    <a href="#how">How it works</a>
+    <a href="#features">Features</a>
+    <a href="#voices">Voices</a>
+    <a href="#faq">FAQ</a>
+    <a class="btn gold" href="/studio">Open the studio</a>
+  </div>
+</nav>
+
+<main>
+  <div class="hero">
+    <div>
+      <span class="tag"><i></i> Topic in, video out</span>
+      <h1>Type a topic.<br />Get a <span>finished video.</span></h1>
+      <p class="lead">Script Studio writes the script, records the Hindi voiceover, adds short captions and builds 3D visuals. You get a ready video in 9:16 or 16:9.</p>
+      <div class="cta">
+        <a class="btn gold big" href="/studio">Make a video</a>
+        <a class="btn big" href="#how">See how it works</a>
+        <small>No sign-up. Open the studio and type a topic.</small>
+      </div>
+      <div class="stats">
+        <div><b>19</b><span>voice models</span></div>
+        <div><b>8</b><span>Hindi voices</span></div>
+        <div><b>2</b><span>video formats</span></div>
+        <div><b>3 words</b><span>per caption, max</span></div>
+      </div>
+    </div>
+    <div class="phone-wrap" aria-hidden="true">
+      <div class="phone wide">
+        <div class="screen">
+          <h4>भगत सिंह — लाहौर षड्यंत्र</h4>
+          <p>इतिहास · कहानी</p>
+          <div class="cap">एक नाम, जो</div>
+        </div>
+      </div>
+      <div class="phone">
+        <div class="screen">
+          <h4>चंद्रशेखर आज़ाद</h4>
+          <p>एक नाम, जो</p>
+          <div class="cap">आज भी याद है</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section id="how">
+    <p class="kicker">How it works</p>
+    <h2>Three steps, one screen</h2>
+    <p class="sub">You do not need a camera, a microphone or editing skills. The studio does the work on its server.</p>
+    <div class="steps">
+      <div class="card">
+        <div class="num">1</div>
+        <h3>Type a topic</h3>
+        <p>Write any topic in Hindi or English. Pick a language, a format and a voice model. You can also paste your own script.</p>
+      </div>
+      <div class="card">
+        <div class="num">2</div>
+        <h3>The studio builds the film</h3>
+        <p>It writes the script, records the voiceover, cuts the text into 3-word captions and renders 3D visuals for each line.</p>
+      </div>
+      <div class="card">
+        <div class="num">3</div>
+        <h3>Watch and download</h3>
+        <p>The film appears on the dashboard. Open it in the player or download the MP4 file.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <p class="kicker">Features</p>
+    <h2>Everything a short film needs</h2>
+    <div class="feats">
+      <div class="feat"><span class="dot"></span><div><b>Hindi narration</b><span>Real neural voices in Hindi. Also 11 English voices for India, the UK, the US and Australia.</span></div></div>
+      <div class="feat"><span class="dot"></span><div><b>Short captions</b><span>Every sentence splits into captions of at most 3 words, timed to the voice.</span></div></div>
+      <div class="feat"><span class="dot"></span><div><b>3D visuals</b><span>Each line gets a procedural 3D scene. No stock footage and no copyright problems.</span></div></div>
+      <div class="feat"><span class="dot"></span><div><b>9:16 and 16:9</b><span>Make vertical films for Shorts and Reels, or wide films for YouTube.</span></div></div>
+      <div class="feat"><span class="dot"></span><div><b>Your own script</b><span>Have a script already? Paste it or drop a .txt file in the studio.</span></div></div>
+      <div class="feat"><span class="dot"></span><div><b>Voice previews</b><span>Press play on any voice to hear a short sample before you choose.</span></div></div>
+    </div>
+  </section>
+
+  <section id="voices">
+    <p class="kicker">Voices</p>
+    <h2>Pick the voice of your film</h2>
+    <p class="sub">Hear a sample of each voice in the studio. Auto mode picks a voice that matches the script language.</p>
+    <div class="voice-groups">
+      <div class="vg">
+        <h3>Hindi</h3>
+        <div class="chips">
+          <span class="chip hi">Madhur — male</span>
+          <span class="chip hi">Swara — female</span>
+          <span class="chip hi">Andrew — multilingual</span>
+          <span class="chip hi">Ava — multilingual</span>
+          <span class="chip hi">Brian — multilingual</span>
+          <span class="chip hi">Emma — multilingual</span>
+          <span class="chip hi">Aarohi — Marathi</span>
+          <span class="chip hi">Manohar — Marathi</span>
+        </div>
+      </div>
+      <div class="vg">
+        <h3>English</h3>
+        <div class="chips">
+          <span class="chip">Prabhat — India</span>
+          <span class="chip">Neerja — India</span>
+          <span class="chip">Neerja expressive — India</span>
+          <span class="chip">Oliver — UK</span>
+          <span class="chip">Hollie — UK</span>
+          <span class="chip">Andrew — US</span>
+          <span class="chip">Brian — US</span>
+          <span class="chip">Ava — US</span>
+          <span class="chip">Emma — US</span>
+          <span class="chip">William — Australia</span>
+          <span class="chip">Natasha — Australia</span>
+        </div>
+      </div>
+    </div>
+    <div class="formats">
+      <div class="card fmt"><div class="box p"></div><div><b>9:16 vertical</b><span>1080 × 1920, 30 fps. For Shorts, Reels and status.</span></div></div>
+      <div class="card fmt"><div class="box w"></div><div><b>16:9 landscape</b><span>1920 × 1080, 30 fps. For YouTube and slides.</span></div></div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <p class="kicker">FAQ</p>
+    <h2>Common questions</h2>
+    <div class="faq">
+      <details open>
+        <summary>Do I need an account?</summary>
+        <p>No. Open the studio, type a topic and press "Make the video".</p>
+      </details>
+      <details>
+        <summary>How long can a film be?</summary>
+        <p>Up to 5 minutes of narration in this demo. Short topics render faster.</p>
+      </details>
+      <details>
+        <summary>Which languages work?</summary>
+        <p>Hindi and English. Type the topic in Hindi or English, or pick the language yourself. You can also paste your own script.</p>
+      </details>
+      <details>
+        <summary>Can I use my own script?</summary>
+        <p>Yes. In the studio, open "I have my own script", then paste text or drop a .txt file. Lines that start with # become chapter headings.</p>
+      </details>
+      <details>
+        <summary>Can I use the films anywhere?</summary>
+        <p>The visuals are made by the studio and the narration uses neural voices. You can download the MP4 and post it on Shorts, Reels or YouTube.</p>
+      </details>
+    </div>
+  </section>
+
+  <div class="band">
+    <div>
+      <h2>Ready to make your first film?</h2>
+      <p>Type a topic and watch the dashboard. Most short films finish in a few minutes.</p>
+    </div>
+    <a class="btn gold big" href="/studio">Open the studio</a>
+  </div>
+</main>
+
+<footer>
+  <div class="in">
+    <span>Script Studio — topic in, video out.</span>
+    <a href="/studio">Open the studio →</a>
+  </div>
+</footer>
+
+</body>
+</html>

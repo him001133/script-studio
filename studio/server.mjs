@@ -419,7 +419,9 @@ const server = http.createServer(async (req, res) => {
       return serveFile(req, res, file);
     }
 
-    let file = p === '/' ? path.join(PUBLIC, 'index.html') : path.join(PUBLIC, p);
+    let file = p === '/' ? path.join(PUBLIC, 'landing.html')
+      : p === '/studio' ? path.join(PUBLIC, 'index.html')
+      : path.join(PUBLIC, p);
     if (!file.startsWith(PUBLIC)) return send(res, 403, { error: 'Forbidden' });
     if (p.startsWith('/scene/')) {
       file = path.join(STUDIO, p);
