@@ -9,7 +9,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 # ffmpeg encodes the films. Node runs the studio server.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg nodejs npm \
+ && apt-get install -y --no-install-recommends ffmpeg nodejs npm libatomic1 \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
