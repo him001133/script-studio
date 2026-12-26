@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Script Studio — upload a script, get a video</title>
+<style>
+  @font-face{font-family:'Noto Sans Devanagari';src:url('/fonts/NotoSansDevanagari.ttf') format('truetype');font-weight:100 900;font-display:swap;}
+  :root{
+    --bg:#07090f; --card:#0e1420; --line:#1d2637; --gold:#ffd23a;
+    --text:#e8eefc; --mute:#8b98ad; --ok:#39d98a; --bad:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 700px at 80% -10%, #16233a 0%, #07090f 55%) no-repeat #07090f;color:var(--text);font-family:'Noto Sans Devanagari',Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;}
+  header{padding:34px 40px 10px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--gold),#ff9d2e);box-shadow:0 0 26px rgba(255,210,58,.35)}
+  h1{font-size:24px;margin:0;letter-spacing:.3px}
+  header p{margin:0;color:var(--mute);font-size:14px}
+  main{padding:20px 40px 60px;max-width:1400px;margin:0 auto}
+  .grid{display:grid;grid-template-columns:minmax(340px,460px) 1fr;gap:28px;align-items:start}
+  @media (max-width:980px){.grid{grid-template-columns:1fr}}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,0)) ,var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}
+  label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--mute);margin:14px 0 8px}
+  label:first-of-type{margin-top:0}
+  input[type=text],select,textarea{width:100%;background:#0a101b;border:1px solid var(--line);color:var(--text);border-radius:12px;padding:12px 14px;font:inherit;outline:none}
+  textarea{min-height:220px;resize:vertical;line-height:1.55;font-size:14px}
+  input:focus,select:focus,textarea:focus{border-color:#3a4c6d}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .row>*{flex:1;min-width:140px}
+  .drop{border:1.5px dashed #2b3a55;border-radius:14px;padding:16px;text-align:center;color:var(--mute);font-size:13px;cursor:pointer;transition:.15s}
+  .drop:hover,.drop.over{border-color:var(--gold);color:var(--text);background:rgba(255,210,58,.04)}
+  button{font:inherit;border:0;border-radius:12px;padding:13px 20px;cursor:pointer;font-weight:600}
+  .primary{background:linear-gradient(135deg,var(--gold),#ffb02e);color:#1a1200;width:100%;margin-top:18px;font-size:15px}
+  .primary:disabled{opacity:.5;cursor:not-allowed}
+  .hint{color:var(--mute);font-size:12px;margin-top:10px;line-height:1.5}
+  details{margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#0a101b}
+  summary{cursor:pointer;color:var(--mute);font-size:13px}
+  details[open] summary{margin-bottom:12px;color:var(--text)}
+  details textarea{min-height:150px;margin-top:10px}
+  details .drop{margin-top:10px}
+  .board-title{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 16px}
+  .board-title h2{font-size:18px;margin:0}
+  .board-title span{color:var(--mute);font-size:13px}
+  .films{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px}
+  .film{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;transition:.15s}
+  .film:hover{border-color:#33456a;transform:translateY(-2px)}
+  .thumb{aspect-ratio:9/16;max-height:320px;background:linear-gradient(160deg,#121b2c,#070b12);position:relative;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .film.wide .thumb{aspect-ratio:16/9;max-height:none}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .thumb .play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.15)}
+  .thumb .play span{width:54px;height:54px;border-radius:50%;background:rgba(10,12,18,.72);border:1px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:18px;color:#fff}
+  .thumb .badge{position:absolute;top:10px;left:10px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:5px 9px;border-radius:999px;background:rgba(10,14,22,.8);border:1px solid var(--line);color:var(--mute)}
+  .body{padding:14px 16px 16px}
+  .body h3{margin:0 0 6px;font-size:15px;line-height:1.35}
+  .meta{color:var(--mute);font-size:12px}
+  .bar{height:6px;border-radius:99px;background:#141c2b;overflow:hidden;margin:12px 0 8px}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),#ff9d2e);transition:width .4s}
+  .status{font-size:12px;color:var(--mute);display:flex;justify-content:space-between;gap:8px}
+  .status .ok{color:var(--ok)} .status .bad{color:var(--bad)}
+  .acts{display:flex;gap:10px;margin-top:12px}
+  .acts a,.acts button{flex:1;text-align:center;font-size:12px;padding:9px 10px;border-radius:10px;text-decoration:none;border:1px solid var(--line);color:var(--text);background:#0a101b}
+  .acts button{color:var(--mute)}
+  .empty{border:1px dashed var(--line);border-radius:16px;padding:40px;text-align:center;color:var(--mute)}
+  dialog{border:1px solid var(--line);background:#0a0f18;color:var(--text);border-radius:18px;padding:0;width:min(92vw,480px)}
+  dialog.wide{width:min(94vw,1040px)}
+  dialog::backdrop{background:rgba(3,5,10,.82);backdrop-filter:blur(4px)}
+  .dlg-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+  .dlg-head h3{margin:0;font-size:15px}
+  .dlg-head button{background:none;color:var(--mute);font-size:20px;padding:0 6px}
+  dialog video{display:block;width:100%;max-height:70vh;background:#000}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:#1a2233;border:1px solid var(--line);color:var(--text);padding:12px 18px;border-radius:12px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;max-width:90vw}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"></div>
+  <div>
+    <h1>Script Studio</h1>
+    <p>Type a topic. The studio makes the video. It appears here.</p>
+  </div>
+</header>
+<main>
+  <div class="grid">
+    <section class="card">
+      <form id="form">
+        <label for="topic">Topic</label>
+        <input id="topic" type="text" placeholder="e.g. चंद्रशेखर आज़ाद" maxlength="120" />
+        <p class="hint">Type any topic, in Hindi or English. The studio writes the script, records the voice, and builds the video.</p>
+
+        <div class="row">
+          <div>
+            <label for="language">Language</label>
+            <select id="language">
+              <option value="auto">Detect from the topic</option>
+              <option value="hindi">Hindi</option>
+              <option value="english">English</option>
+            </select>
+          </div>
+          <div>
+            <label for="format">Format</label>
+            <select id="format">
+              <option value="vertical">9:16 vertical</option>
+              <option value="landscape">16:9 landscape</option>
+            </select>
+          </div>
+        </div>
+
+        <label for="voice">Voice model</label>
+        <select id="voice">
+          <option value="auto">Auto — match the script</option>
+          <optgroup label="Hindi">
+            <option value="hi-IN-MadhurNeural">Madhur — male</option>
+            <option value="hi-IN-SwaraNeural">Swara — female</option>
+          </optgroup>
+          <optgroup label="English (India)">
+            <option value="en-IN-PrabhatNeural">Prabhat — male</option>
+            <option value="en-IN-NeerjaNeural">Neerja — female</option>
+            <option value="en-IN-NeerjaExpressiveNeural">Neerja expressive — female</option>
+          </optgroup>
+          <optgroup label="English (UK)">
+            <option value="en-GB-OliverNeural">Oliver — male</option>
+            <option value="en-GB-HollieNeural">Hollie — female</option>
+          </optgroup>
+          <optgroup label="English (US)">
+            <option value="en-US-AndrewNeural">Andrew — male</option>
+            <option value="en-US-BrianNeural">Brian — male</option>
+            <option value="en-US-AvaNeural">Ava — female</option>
+            <option value="en-US-EmmaNeural">Emma — female</option>
+          </optgroup>
+          <optgroup label="English (Australia)">
+            <option value="en-AU-WilliamMultilingualNeural">William — male</option>
+            <option value="en-AU-NatashaNeural">Natasha — female</option>
+          </optgroup>
+        </select>
+        <p class="hint">Pick a voice in the script language. English voices work best with English scripts.</p>
+
+        <details>
+          <summary>I have my own script</summary>
+          <div class="drop" id="drop">Drop a <b>.txt</b> file here, or click to choose one</div>
+          <input id="file" type="file" accept=".txt,text/plain" hidden />
+          <textarea id="script" placeholder="Paste the script here, or drop a .txt file above.
+
+# Optional chapter heading
+Each sentence becomes narration and a 3-word caption."></textarea>
+        </details>
+
+        <button class="primary" id="submit" type="submit">Make the video</button>
+        <p class="hint">Output: 9:16 or 16:9, 30 fps, with voiceover and captions. Short topics render fastest. This demo allows up to 5 minutes of narration.</p>
+      </form>
+    </section>
+
+    <section>
+      <div class="board-title"><h2>Dashboard</h2><span id="count">0 films</span></div>
+      <div class="films" id="films"></div>
+    </section>
+  </div>
+</main>
+
+<dialog id="player">
+  <div class="dlg-head"><h3 id="p-title">Film</h3><button id="p-close">✕</button></div>
+  <video id="p-video" controls playsinline></video>
+</dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const state = { jobs: [], busy: false };
+
+function fmtDur(s) {
+  if (!s) return '—';
+  const m = Math.floor(s / 60), r = Math.round(s % 60);
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), 3200);
+}
+function statusText(j) {
+  if (j.status === 'done') return `<span class="ok">Ready</span><span>${fmtDur(j.duration)}</span>`;
+  if (j.status === 'error') return `<span class="bad">Failed</span><span>—</span>`;
+  return `<span>${j.stage || 'Working'}</span><span>${j.progress || 0}%</span>`;
+}
+function card(j) {
+  const el = document.createElement('article');
+  el.className = j.wide ? 'film wide' : 'film';
+  const thumb = j.thumb ? `<img src="${j.thumb}" alt="" />` : '';
+  const play = j.status === 'done' ? `<div class="play"><span>▶</span></div>` : '';
+  const badge = j.seed ? `<div class="badge">Sample film</div>` : '';
+  el.innerHTML = `
+    <div class="thumb" data-open="${j.status === 'done' ? j.id : ''}">${thumb}${play}${badge}</div>
+    <div class="body">
+      <h3>${j.title}</h3>
+      <div class="meta">${j.language === 'hindi' ? 'Hindi' : j.language === 'english' ? 'English' : ''} · ${new Date(j.createdAt).toLocaleDateString()}</div>
+      <div class="bar"><i style="width:${j.status === 'done' ? 100 : (j.progress || 0)}%"></i></div>
+      <div class="status">${statusText(j)}</div>
+      ${j.status === 'error' ? `<p class="hint" style="color:#ff9d9d">${j.error || ''}</p>` : ''}
+      <div class="acts">
+        ${j.status === 'done'
+          ? `<a href="${j.video}" download>Download</a><button data-open-btn="${j.id}">Watch</button>`
+          : `<button disabled>Rendering…</button>`}
+        ${j.seed ? '' : `<button data-del="${j.id}">Delete</button>`}
+      </div>
+    </div>`;
+  return el;
+}
+function render() {
+  const box = $('#films');
+  box.innerHTML = '';
+  $('#count').textContent = `${state.jobs.filter(j => j.status === 'done').length} ready`;
+  if (!state.jobs.length) {
+    box.innerHTML = '<div class="empty">No films yet. Upload a script to make the first one.</div>';
+    return;
+  }
+  state.jobs.forEach((j) => box.appendChild(card(j)));
+}
+async function load() {
+  const r = await fetch('/api/jobs');
+  state.jobs = await r.json();
+  render();
+}
+function openPlayer(id) {
+  const j = state.jobs.find((x) => x.id === id);
+  if (!j || !j.video) return;
+  $('#p-title').textContent = j.title;
+  $('#player').classList.toggle('wide', !!j.wide);
+  $('#p-video').src = j.video;
+  $('#player').showModal();
+  $('#p-video').play().catch(() => {});
+}
+$('#p-close').onclick = () => { $('#p-video').pause(); $('#player').close(); };
+$('#player').addEventListener('close', () => { $('#p-video').pause(); $('#p-video').removeAttribute('src'); });
+
+document.addEventListener('click', async (e) => {
+  const openEl = e.target.closest('[data-open]');
+  const openBtn = e.target.closest('[data-open-btn]');
+  const del = e.target.closest('[data-del]');
+  if (openEl && openEl.dataset.open) openPlayer(openEl.dataset.open);
+  if (openBtn) openPlayer(openBtn.dataset.openBtn);
+  if (del) {
+    if (!confirm('Delete this film?')) return;
+    await fetch('/api/jobs/' + del.dataset.del, { method: 'DELETE' });
+    load();
+  }
+});
+
+// upload form
+const drop = $('#drop'), fileInput = $('#file'), scriptEl = $('#script');
+drop.onclick = () => fileInput.click();
+fileInput.onchange = async () => {
+  const f = fileInput.files[0];
+  if (!f) return;
+  scriptEl.value = await f.text();
+  toast('Script loaded from ' + f.name);
+};
+['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', async (e) => {
+  const f = e.dataTransfer.files[0];
+  if (!f) return;
+  scriptEl.value = await f.text();
+  toast('Script loaded from ' + f.name);
+});
+
+$('#form').onsubmit = async (e) => {
+  e.preventDefault();
+  const topic = $('#topic').value.trim();
+  const script = scriptEl.value.trim();
+  if (!topic && script.length < 8) return toast('Type a topic first.');
+  $('#submit').disabled = true;
+  $('#submit').textContent = 'Uploading…';
+  try {
+    const r = await fetch('/api/jobs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic, script, language: $('#language').value, format: $('#format').value, voice: $('#voice').value }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Upload failed');
+    scriptEl.value = '';
+    $('#topic').value = '';
+    toast('Topic added. The studio is making the video.');
+    await load();
+    setTimeout(poll, 800);
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    $('#submit').disabled = false;
+    $('#submit').textContent = 'Make the video';
+  }
+};
+
+let pollTimer = null;
+function poll() {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(async () => {
+    try { await load(); } catch {}
+    poll();
+  }, 2000);
+}
+load();
+poll();
+</script>
+</body>
+</html>

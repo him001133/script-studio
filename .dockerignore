@@ -1,0 +1,18 @@
+.git
+.tools
+.venv
+.agents
+.claude
+node_modules
+studio/node_modules
+studio/data
+studio/scene/jobs
+studio/scene/jobs/*.json
+__pycache__
+*.pyc
+
+# Source films and reference tools are not part of the image.
+part 3
+part 4
+part 5
+refs

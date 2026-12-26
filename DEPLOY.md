@@ -1,0 +1,57 @@
+# Publish Script Studio on a container host
+
+The studio needs a long-running server, so it cannot run on Freebuff Sites.
+It needs:
+
+- Node.js for `studio/server.mjs`
+- Python for `studio/make_film.py` and `studio/render_film.py`
+- ffmpeg for encoding
+- headless Chromium (Playwright) for frame capture
+- outbound internet, so the voice model can make narration
+- a disk for the rendered films, mounted at `/app/studio/data`
+- at least 1 GB RAM (2 GB is safer with Chromium), one instance only
+
+The `Dockerfile` in the project root sets all of this up.
+
+## Test the image locally
+
+```bash
+docker build -t script-studio .
+docker run -p 3000:3000 -v studio-data:/app/studio/data script-studio
+```
+
+Open `http://localhost:3000`.
+
+## Render (render.com)
+
+1. Push this project to a GitHub repository.
+2. In Render: New → Blueprint, pick the repository. Render reads `render.yaml`
+   and sets the Docker runtime, a 1 GB disk at `/app/studio/data` and the port.
+   (Or make a Web Service by hand with those same settings.)
+3. Choose an instance with at least 2 GB RAM.
+4. Create the service. Render gives you a public URL.
+
+## Railway (railway.app)
+
+1. New Project → Deploy from GitHub repository. Railway finds the `Dockerfile`.
+2. Add a Volume and mount it at `/app/studio/data`.
+3. Generate a domain in Settings → Networking.
+
+## Fly.io
+
+```bash
+fly launch --no-deploy     # accept the Dockerfile, do not add databases
+fly volumes create studio_data --size 1
+# In fly.toml add under [mounts]: source = "studio_data", destination = "/app/studio/data"
+fly deploy
+```
+
+## Notes
+
+- Keep one instance. The render queue is in memory and the job list is one
+  file (`studio/data/jobs.json`), so two instances would fight over it.
+- A restart clears jobs that were still rendering. Finished films stay on disk.
+- The sample film (`part 5/out/...`) is not in the image. A new install shows
+  only the films that users make.
+- Set the environment variable `PORT` only if the host needs a different port.
+  The server reads it and listens on `0.0.0.0`.

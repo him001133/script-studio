@@ -1,0 +1,15 @@
+# Project-local runtime tools (rebuild with scripts/setup-tools.sh)
+.tools/
+.venv/
+
+# Python and tool runtime output
+__pycache__/
+*.pyc
+.hyperframes/
+node_modules/
+/freebuff-sites-build/
+
+# Runtime output: films, job list, job files
+studio/data/
+studio/scene/jobs/
+
