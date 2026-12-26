@@ -208,6 +208,94 @@ function readBody(req, limit = 2 * 1024 * 1024) {
   });
 }
 
+// --- Accounts and sessions --------------------------------------------------
+const USERS_FILE = path.join(DATA, 'users.json');
+const SESSIONS_FILE = path.join(DATA, 'sessions.json');
+const SESSION_DAYS = 30;
+let users = [];
+let sessions = {};
+const loginFails = new Map();
+
+function loadJsonFile(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+}
+
+function saveJsonFile(file, value) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
+  fs.renameSync(tmp, file);
+}
+
+function loadAuth() {
+  users = loadJsonFile(USERS_FILE, []);
+  sessions = loadJsonFile(SESSIONS_FILE, {});
+  const now = Date.now();
+  let changed = false;
+  for (const [t, s] of Object.entries(sessions)) {
+    if (!s || !s.expiresAt || s.expiresAt < now) { delete sessions[t]; changed = true; }
+  }
+  if (changed) saveJsonFile(SESSIONS_FILE, sessions);
+}
+
+function hashPassword(password, salt) {
+  return crypto.scryptSync(password, salt, 64).toString('hex');
+}
+
+function publicUser(u) {
+  return { username: u.username, name: u.name };
+}
+
+function readCookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) {
+      try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch { /* skip */ }
+    }
+  }
+  return out;
+}
+
+function currentUser(req) {
+  const token = readCookies(req).ss_session;
+  if (!token) return null;
+  const s = sessions[token];
+  if (!s || !s.expiresAt || s.expiresAt < Date.now()) return null;
+  return users.find((u) => u.username === s.username) || null;
+}
+
+function isHttps(req) {
+  return req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted;
+}
+
+function startSession(req, res, username) {
+  const token = crypto.randomBytes(32).toString('hex');
+  sessions[token] = { username, expiresAt: Date.now() + SESSION_DAYS * 86400000 };
+  saveJsonFile(SESSIONS_FILE, sessions);
+  res.setHeader('Set-Cookie', `ss_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${isHttps(req) ? '; Secure' : ''}`);
+}
+
+function endSession(req, res) {
+  const token = readCookies(req).ss_session;
+  if (token && sessions[token]) {
+    delete sessions[token];
+    saveJsonFile(SESSIONS_FILE, sessions);
+  }
+  res.setHeader('Set-Cookie', `ss_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps(req) ? '; Secure' : ''}`);
+}
+
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try { return new URL(origin).host === req.headers.host; } catch { return false; }
+}
+
+function readJsonBody(req) {
+  return readBody(req).then((raw) => {
+    try { return JSON.parse(raw || '{}'); } catch { throw new Error('Bad request body.'); }
+  });
+}
+
 function runStage(cmd, args, job, onLine) {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, {
@@ -371,11 +459,72 @@ const server = http.createServer(async (req, res) => {
   const p = decodeURIComponent(url.pathname);
 
   try {
+    if (p.startsWith('/api/') && req.method !== 'GET' && !sameOrigin(req)) {
+      return send(res, 403, { error: 'Cross-site request blocked.' });
+    }
+    if (p === '/api/me' && req.method === 'GET') {
+      const u = currentUser(req);
+      return send(res, 200, { user: u ? publicUser(u) : null });
+    }
+    if (p === '/api/signup' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const username = String(body.username || '').trim().toLowerCase();
+      const name = String(body.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      const password = String(body.password || '');
+      if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+        return send(res, 400, { error: 'Username must be 3 to 20 letters, numbers or _.' });
+      }
+      if (password.length < 8) return send(res, 400, { error: 'Password must be at least 8 characters.' });
+      if (password.length > 200) return send(res, 400, { error: 'Password is too long.' });
+      if (users.some((u) => u.username === username)) {
+        return send(res, 409, { error: 'That username is already taken.' });
+      }
+      const salt = crypto.randomBytes(16).toString('hex');
+      const user = { username, name: name || username, salt, hash: hashPassword(password, salt), createdAt: new Date().toISOString() };
+      users.push(user);
+      saveJsonFile(USERS_FILE, users);
+      startSession(req, res, username);
+      return send(res, 201, { user: publicUser(user) });
+    }
+    if (p === '/api/login' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const username = String(body.username || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      const key = (req.socket.remoteAddress || '') + '|' + username;
+      const now = Date.now();
+      const rec = loginFails.get(key);
+      if (rec && rec.until > now) {
+        return send(res, 429, { error: 'Too many tries. Wait a few minutes and try again.' });
+      }
+      const user = users.find((u) => u.username === username);
+      let ok = false;
+      if (user) {
+        const got = Buffer.from(hashPassword(password, user.salt), 'hex');
+        const want = Buffer.from(user.hash, 'hex');
+        ok = got.length === want.length && crypto.timingSafeEqual(got, want);
+      }
+      if (!ok) {
+        const count = rec && now - rec.at < 5 * 60000 && !rec.until ? rec.count + 1 : 1;
+        loginFails.set(key, { count: count >= 8 ? 0 : count, at: now, until: count >= 8 ? now + 5 * 60000 : 0 });
+        return send(res, 401, { error: 'Wrong username or password.' });
+      }
+      loginFails.delete(key);
+      startSession(req, res, user.username);
+      return send(res, 200, { user: publicUser(user) });
+    }
+    if (p === '/api/logout' && req.method === 'POST') {
+      endSession(req, res);
+      return send(res, 200, { ok: true });
+    }
     if (p === '/api/jobs' && req.method === 'GET') {
-      return send(res, 200, jobs.map(publicJob));
+      const u = currentUser(req);
+      if (!u) return send(res, 401, { error: 'Log in to see your films.' });
+      return send(res, 200, jobs.filter((j) => j.owner === u.username).map(publicJob));
     }
     if (p === '/api/jobs' && req.method === 'POST') {
-      const body = JSON.parse(await readBody(req));
+      const u = currentUser(req);
+      if (!u) return send(res, 401, { error: 'Log in to make a film.' });
+      const body = await readJsonBody(req);
       const topic = String(body.topic || '').replace(/\s+/g, ' ').trim().slice(0, 120);
       let script = String(body.script || '').replace(/\r/g, '').trim();
       let language = ['auto', 'hindi', 'english'].includes(body.language) ? body.language : 'auto';
@@ -391,9 +540,11 @@ const server = http.createServer(async (req, res) => {
       if (jobs.some((j) => ['queued', 'narration', 'rendering', 'encoding'].includes(j.status))) {
         return send(res, 409, { error: 'Another video is rendering now. Try again when it is ready.' });
       }
-      const id = Date.now().toString(36) + '-' + crypto.randomBytes(2).toString('hex');
+      // Film ids start with the username, so each film shows who made it.
+      let id = '';
+      do { id = `${u.username}-${crypto.randomBytes(4).toString('hex')}`; } while (jobs.some((j) => j.id === id));
       const job = {
-        id, title, language, script, topic, wide, voice,
+        id, owner: u.username, ownerName: u.name, title, language, script, topic, wide, voice,
         status: 'queued', progress: 0, stage: 'Waiting in the queue',
         duration: null, createdAt: new Date().toISOString(),
       };
@@ -404,8 +555,10 @@ const server = http.createServer(async (req, res) => {
     }
     const apiMatch = p.match(/^\/api\/jobs\/([^/]+)$/);
     if (apiMatch && req.method === 'DELETE') {
+      const u = currentUser(req);
+      if (!u) return send(res, 401, { error: 'Log in first.' });
       const id = apiMatch[1];
-      const idx = jobs.findIndex((j) => j.id === id);
+      const idx = jobs.findIndex((j) => j.id === id && j.owner === u.username);
       if (idx < 0) return send(res, 404, { error: 'Not found' });
       if (jobs[idx].seed) return send(res, 400, { error: 'The sample film cannot be deleted.' });
       jobs.splice(idx, 1);
@@ -416,6 +569,12 @@ const server = http.createServer(async (req, res) => {
     }
     const mediaMatch = p.match(/^\/media\/([^/]+)\/([a-z0-9.]+)$/);
     if (mediaMatch) {
+      const mjob = jobs.find((j) => j.id === mediaMatch[1]);
+      if (!mjob) return send(res, 404, { error: 'Not found' });
+      if (!mjob.seed) {
+        const u = currentUser(req);
+        if (!u || mjob.owner !== u.username) return send(res, 404, { error: 'Not found' });
+      }
       const file = mediaPath(mediaMatch[1], mediaMatch[2]);
       if (!file) return send(res, 404, { error: 'Not found' });
       return serveFile(req, res, file);
@@ -440,6 +599,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 loadJobs();
+loadAuth();
 
 // A restart stops any running render. Clear those jobs so the queue is free again.
 function stopStaleJobs() {

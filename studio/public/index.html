@@ -89,6 +89,23 @@
   .vrow .prev{flex:none;width:30px;height:30px;padding:0;border-radius:50%;border:1px solid var(--line);background:#0e1420;color:var(--text);font-size:11px;line-height:1;display:flex;align-items:center;justify-content:center}
   .vrow .prev:hover{border-color:var(--gold);color:var(--gold)}
   .vrow .prev.playing{border-color:var(--gold);color:var(--gold)}
+  .userbar{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:13px;color:var(--mute)}
+  .userbar b{color:var(--text);font-weight:600}
+  .userbar button{background:#0a101b;border:1px solid var(--line);color:var(--mute);font:inherit;font-size:12px;padding:8px 12px;border-radius:10px;font-weight:500}
+  .userbar button:hover{border-color:#3a4c6d;color:var(--text)}
+  .authwrap{min-height:70vh;display:flex;align-items:center;justify-content:center;padding:20px}
+  .authwrap[hidden],main[hidden],.userbar[hidden]{display:none}
+  .authcard{width:min(100%,420px)}
+  .authcard h2{margin:0 0 6px;font-size:22px}
+  .authcard .sub{color:var(--mute);font-size:13px;margin:0 0 18px;line-height:1.5}
+  .tabs{display:flex;gap:8px;margin-bottom:18px;background:#0a101b;border:1px solid var(--line);border-radius:12px;padding:5px}
+  .tabs button{flex:1;background:none;color:var(--mute);font:inherit;font-size:13px;padding:9px 10px;border-radius:9px;font-weight:500}
+  .tabs button.on{background:linear-gradient(135deg,var(--gold),#ffb02e);color:#1a1200;font-weight:600}
+  .authcard input{width:100%;background:#0a101b;border:1px solid var(--line);color:var(--text);border-radius:12px;padding:12px 14px;font:inherit;outline:none}
+  .authcard input:focus{border-color:#3a4c6d}
+  .authcard .primary{margin-top:18px}
+  .autherr{color:#ff9d9d;font-size:13px;margin:12px 0 0;min-height:1.2em}
+  .fid{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:var(--gold);opacity:.85;margin-top:3px;word-break:break-all}
 </style>
 </head>
 <body>
@@ -98,8 +115,34 @@
     <h1>Script Studio</h1>
     <p>Type a topic. The studio makes the video. It appears here.</p>
   </div>
+  <div class="userbar" id="userbar" hidden>
+    <span id="who"></span>
+    <button type="button" id="logout">Log out</button>
+  </div>
 </header>
-<main>
+<section class="authwrap" id="auth" hidden>
+  <div class="card authcard">
+    <h2 id="auth-title">Log in to Script Studio</h2>
+    <p class="sub" id="auth-sub">Your films show in your own dashboard. Each film gets an ID from your username.</p>
+    <div class="tabs">
+      <button type="button" id="tab-login" class="on">Log in</button>
+      <button type="button" id="tab-signup">Create account</button>
+    </div>
+    <form id="auth-form" novalidate>
+      <label for="au-username">Username</label>
+      <input id="au-username" type="text" autocomplete="username" maxlength="20" placeholder="e.g. rahul" required />
+      <div id="name-field" hidden>
+        <label for="au-name">Display name</label>
+        <input id="au-name" type="text" autocomplete="name" maxlength="40" placeholder="e.g. Rahul Sharma" />
+      </div>
+      <label for="au-password">Password</label>
+      <input id="au-password" type="password" autocomplete="current-password" maxlength="200" placeholder="At least 8 characters" required />
+      <button class="primary" id="auth-submit" type="submit">Log in</button>
+      <p class="autherr" id="auth-err" role="alert"></p>
+    </form>
+  </div>
+</section>
+<main id="app" hidden>
   <div class="grid">
     <section class="card">
       <form id="form">
@@ -166,6 +209,7 @@ Each sentence becomes narration and a 3-word caption."></textarea>
 <script>
 const $ = (s) => document.querySelector(s);
 const state = { jobs: [], busy: false };
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function fmtDur(s) {
   if (!s) return '—';
@@ -193,11 +237,12 @@ function card(j) {
   el.innerHTML = `
     <div class="thumb" data-open="${j.status === 'done' ? j.id : ''}">${thumb}${play}${badge}</div>
     <div class="body">
-      <h3>${j.title}</h3>
+      <h3>${esc(j.title)}</h3>
       <div class="meta">${j.language === 'hindi' ? 'Hindi' : j.language === 'english' ? 'English' : ''} · ${new Date(j.createdAt).toLocaleDateString()}</div>
+      <div class="fid" title="Film ID">${esc(j.id)}</div>
       <div class="bar"><i style="width:${j.status === 'done' ? 100 : (j.progress || 0)}%"></i></div>
       <div class="status">${statusText(j)}</div>
-      ${j.status === 'error' ? `<p class="hint" style="color:#ff9d9d">${j.error || ''}</p>` : ''}
+      ${j.status === 'error' ? `<p class="hint" style="color:#ff9d9d">${esc(j.error || '')}</p>` : ''}
       <div class="acts">
         ${j.status === 'done'
           ? `<a href="${j.video}" download>Download</a><button data-open-btn="${j.id}">Watch</button>`
@@ -212,13 +257,16 @@ function render() {
   box.innerHTML = '';
   $('#count').textContent = `${state.jobs.filter(j => j.status === 'done').length} ready`;
   if (!state.jobs.length) {
-    box.innerHTML = '<div class="empty">No films yet. Upload a script to make the first one.</div>';
+    box.innerHTML = '<div class="empty">No films yet. Type a topic to make the first one.</div>';
     return;
   }
   state.jobs.forEach((j) => box.appendChild(card(j)));
 }
 async function load() {
+  if (!me) return;
   const r = await fetch('/api/jobs');
+  if (r.status === 401) { signedOut(); return; }
+  if (!r.ok) return;
   state.jobs = await r.json();
   render();
 }
@@ -279,6 +327,7 @@ $('#form').onsubmit = async (e) => {
       body: JSON.stringify({ topic, script, language: $('#language').value, format: $('#format').value, voice: $('#voice').value }),
     });
     const j = await r.json();
+    if (r.status === 401) { signedOut(); throw new Error('Log in to make a film.'); }
     if (!r.ok) throw new Error(j.error || 'Upload failed');
     scriptEl.value = '';
     $('#topic').value = '';
@@ -362,16 +411,112 @@ vbtn.onclick = () => {
 document.addEventListener('click', (e) => { if (!e.target.closest('#vpick')) closeVoiceList(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !vlist.hidden) { closeVoiceList(); vbtn.focus(); } });
 
-let pollTimer = null;
+// accounts: sign up, log in, log out
+let me = null, authMode = 'login', pollTimer = null;
+
+function setAuthMode(m) {
+  authMode = m;
+  $('#tab-login').classList.toggle('on', m === 'login');
+  $('#tab-signup').classList.toggle('on', m === 'signup');
+  $('#name-field').hidden = m !== 'signup';
+  $('#auth-title').textContent = m === 'signup' ? 'Create your account' : 'Log in to Script Studio';
+  $('#auth-sub').textContent = m === 'signup'
+    ? 'Pick a username. Each film you make gets an ID from it, like rahul-1a2b3c4d.'
+    : 'Your films show in your own dashboard. Each film gets an ID from your username.';
+  $('#auth-submit').textContent = m === 'signup' ? 'Create account' : 'Log in';
+  $('#au-password').autocomplete = m === 'signup' ? 'new-password' : 'current-password';
+  $('#auth-err').textContent = '';
+}
+function showAuth() {
+  clearTimeout(pollTimer);
+  $('#auth').hidden = false;
+  $('#app').hidden = true;
+  $('#userbar').hidden = true;
+  setAuthMode('login');
+}
+function showApp() {
+  $('#auth').hidden = true;
+  $('#app').hidden = false;
+  $('#userbar').hidden = false;
+  $('#who').innerHTML = `<b>${esc(me.name)}</b> (@${esc(me.username)})`;
+}
+function signedOut() {
+  clearTimeout(pollTimer);
+  me = null;
+  state.jobs = [];
+  render();
+  showAuth();
+}
+
+$('#tab-login').onclick = () => setAuthMode('login');
+$('#tab-signup').onclick = () => setAuthMode('signup');
+
+$('#auth-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const username = $('#au-username').value.trim();
+  const password = $('#au-password').value;
+  const name = $('#au-name').value.trim();
+  const errEl = $('#auth-err');
+  errEl.textContent = '';
+  if (authMode === 'signup' && !/^[A-Za-z0-9_]{3,20}$/.test(username)) {
+    errEl.textContent = 'Username must be 3 to 20 letters, numbers or _.';
+    return;
+  }
+  if (!username || !password) {
+    errEl.textContent = 'Type your username and password.';
+    return;
+  }
+  if (authMode === 'signup' && password.length < 8) {
+    errEl.textContent = 'Password must be at least 8 characters.';
+    return;
+  }
+  const btn = $('#auth-submit');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/' + (authMode === 'signup' ? 'signup' : 'login'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, name, password }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Could not sign in.');
+    me = j.user;
+    $('#au-password').value = '';
+    const first = authMode === 'signup';
+    showApp();
+    await load();
+    poll();
+    toast(first ? 'Account made. Type a topic.' : 'Welcome back, ' + me.name + '.');
+  } catch (err) {
+    errEl.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$('#logout').onclick = async () => {
+  try { await fetch('/api/logout', { method: 'POST' }); } catch { /* ignore */ }
+  if ($('#player').open) { $('#p-video').pause(); $('#player').close(); }
+  signedOut();
+};
+
 function poll() {
   clearTimeout(pollTimer);
+  if (!me) return;
   pollTimer = setTimeout(async () => {
     try { await load(); } catch {}
     poll();
   }, 2000);
 }
-load();
-poll();
+
+(async function init() {
+  try {
+    const r = await fetch('/api/me');
+    const j = await r.json();
+    me = j.user || null;
+  } catch { me = null; }
+  if (me) { showApp(); await load(); poll(); } else { showAuth(); }
+})();
 </script>
 </body>
 </html>
