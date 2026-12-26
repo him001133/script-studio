@@ -246,7 +246,9 @@ function card(j) {
       <div class="acts">
         ${j.status === 'done'
           ? `<a href="${j.video}" download>Download</a><button data-open-btn="${j.id}">Watch</button>`
-          : `<button disabled>Rendering…</button>`}
+          : j.status === 'error'
+            ? `<button disabled>Failed</button>`
+            : `<button disabled>Rendering…</button>`}
         ${j.seed ? '' : `<button data-del="${j.id}">Delete</button>`}
       </div>
     </div>`;

@@ -323,8 +323,18 @@ function runStage(cmd, args, job, onLine) {
 
 async function runQueue() {
   if (busy) return;
-  const job = jobs.find((j) => j.status === 'queued');
-  if (!job) return;
+  const queued = jobs.filter((j) => j.status === 'queued');
+  if (!queued.length) return;
+  const now = Date.now();
+  const job = queued.find((j) => !j.notBefore || j.notBefore <= now);
+  if (!job) {
+    // All waiting jobs asked for a delay. Wake up again when the first one is ready.
+    const next = Math.min(...queued.map((j) => j.notBefore || 0));
+    clearTimeout(runQueue._t);
+    runQueue._t = setTimeout(runQueue, Math.max(500, next - now));
+    return;
+  }
+  delete job.notBefore;
   busy = true;
   const dir = path.join(DATA, job.id);
   try {
@@ -377,10 +387,25 @@ async function runQueue() {
     delete job.script;
     saveJobs();
   } catch (e) {
+    const msg = String(e.message || e);
+    const voiceBusy = /ConnectionClosedBeforeAudio|NoAudioReceived|Voice service|TTS failed|1006/i.test(msg);
+    if (voiceBusy && (job.retries || 0) < 2) {
+      // The voice service is online, but it dropped the connection. Try the film again.
+      job.retries = (job.retries || 0) + 1;
+      job.status = 'queued';
+      job.progress = 0;
+      job.stage = `Voice service is busy. Trying again (${job.retries}/2)`;
+      delete job.error;
+      job.notBefore = Date.now() + 20000 * job.retries;
+      saveJobs();
+      return;
+    }
     job.status = 'error';
     job.progress = 0;
     job.stage = 'Render failed';
-    job.error = String(e.message || e).slice(0, 900);
+    job.error = voiceBusy
+      ? 'The voice service is busy or blocked the server for a moment. Press Make the video again in a few minutes.'
+      : msg.slice(0, 900);
     saveJobs();
   } finally {
     busy = false;

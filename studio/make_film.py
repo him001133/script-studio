@@ -119,9 +119,25 @@ def pick_voice(text, language, wanted=""):
     return "en-IN-PrabhatNeural", "english", "Inter"
 
 
+TTS_TRIES = 5
+
+
 async def tts_one(text, voice, mp3_path):
-    comm = edge_tts.Communicate(text, voice, rate=RATE)
-    await comm.save(mp3_path)
+    """Make one sentence. The voice service sometimes drops the connection.
+    Try again a few times with a longer wait each time."""
+    last = None
+    for attempt in range(TTS_TRIES):
+        try:
+            comm = edge_tts.Communicate(text, voice, rate=RATE)
+            await comm.save(mp3_path)
+            if os.path.exists(mp3_path) and os.path.getsize(mp3_path) > 500:
+                return
+            last = RuntimeError("The voice service sent no audio.")
+        except Exception as e:  # network drop, no audio, service busy
+            last = e
+        if attempt < TTS_TRIES - 1:
+            await asyncio.sleep(min(12.0, 1.5 * (2 ** attempt)))
+    raise RuntimeError(f"Voice service error: {last}")
 
 
 def mp3_to_wav(mp3_path, wav_path):
@@ -165,16 +181,13 @@ def main():
     paths = [os.path.join(tmp, f"s_{i:04d}.mp3") for i in range(len(all_sentences))]
 
     async def run_all():
-        sem = asyncio.Semaphore(2)
+        sem = asyncio.Semaphore(1)
 
         async def one(i, s):
             async with sem:
                 await tts_one(s, voice, paths[i])
-                for _ in range(3):
-                    if os.path.getsize(paths[i]) > 500:
-                        return
-                    await asyncio.sleep(0.4)
-                raise RuntimeError(f"TTS failed for sentence {i}")
+                # a short pause between sentences keeps the service from throttling us
+                await asyncio.sleep(0.25)
 
         await asyncio.gather(*(one(i, s) for i, s in enumerate(all_sentences)))
 
