@@ -881,5 +881,6 @@ stopStaleJobs();
 ensureSeed();
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Script Studio running on http://0.0.0.0:${PORT}`);
+  console.log(`Telegram storage: ${TG_TOKEN && TG_CHAT ? 'enabled' : 'disabled'}`);
   runQueue();
 });
