@@ -14,6 +14,8 @@ const FFMPEG = path.join(ROOT, '.tools', 'bin', 'ffmpeg');
 const PORT = Number(process.env.PORT || 3000);
 const MAX_SECONDS = 300;
 const MAX_CHARS = 20000;
+// Google sign-in. Set GOOGLE_CLIENT_ID to turn it on. It needs no client secret.
+const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
 // Voice models a user can pick. 'auto' matches the script language.
 const VOICES = new Set([
   'hi-IN-MadhurNeural', 'hi-IN-SwaraNeural',
@@ -243,6 +245,51 @@ function hashPassword(password, salt) {
 
 function publicUser(u) {
   return { username: u.username, name: u.name };
+}
+
+// --- Google sign-in --------------------------------------------------------
+let googleKeyCache = { at: 0, keys: [] };
+
+async function googleKeys() {
+  if (Date.now() - googleKeyCache.at < 3600e3 && googleKeyCache.keys.length) return googleKeyCache.keys;
+  const r = await fetch('https://www.googleapis.com/oauth2/v3/certs');
+  if (!r.ok) throw new Error('Could not read the Google keys.');
+  const j = await r.json();
+  googleKeyCache = { at: Date.now(), keys: Array.isArray(j.keys) ? j.keys : [] };
+  return googleKeyCache.keys;
+}
+
+// Check the signed token that the Google button gives the page.
+async function verifyGoogleToken(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) throw new Error('Bad token.');
+  const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+  const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  if (header.alg !== 'RS256' || !header.kid) throw new Error('Bad token.');
+  const jwk = (await googleKeys()).find((k) => k.kid === header.kid);
+  if (!jwk) throw new Error('Bad token key.');
+  const key = crypto.createPublicKey({ key: jwk, format: 'jwk' });
+  const ok = crypto.verify('RSA-SHA256', Buffer.from(parts[0] + '.' + parts[1]), key, Buffer.from(parts[2], 'base64url'));
+  if (!ok) throw new Error('Bad token signature.');
+  if (claims.iss !== 'accounts.google.com' && claims.iss !== 'https://accounts.google.com') throw new Error('Bad issuer.');
+  if (claims.aud !== GOOGLE_CLIENT_ID) throw new Error('Bad audience.');
+  if (!claims.exp || claims.exp * 1000 < Date.now()) throw new Error('Token expired.');
+  if (!claims.sub) throw new Error('Bad token.');
+  return claims;
+}
+
+// A new Google user gets a username from the email name, like rahul or rahul_2.
+function usernameFromGoogle(claims) {
+  const emailName = String(claims.email || '').split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 14);
+  const base = (emailName.length >= 3 ? emailName : emailName + 'user').slice(0, 14) || 'user';
+  let name = base;
+  let n = 2;
+  while (users.some((u) => u.username === name)) {
+    const tail = '_' + n;
+    name = base.slice(0, 20 - tail.length) + tail;
+    n += 1;
+  }
+  return name;
 }
 
 function readCookies(req) {
@@ -491,6 +538,33 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/me' && req.method === 'GET') {
       const u = currentUser(req);
       return send(res, 200, { user: u ? publicUser(u) : null });
+    }
+    if (p === '/api/signin-config' && req.method === 'GET') {
+      return send(res, 200, { googleClientId: GOOGLE_CLIENT_ID });
+    }
+    if (p === '/api/google' && req.method === 'POST') {
+      if (!GOOGLE_CLIENT_ID) return send(res, 503, { error: 'Google sign-in is not set up yet.' });
+      const body = await readJsonBody(req);
+      let claims;
+      try {
+        claims = await verifyGoogleToken(body.credential);
+      } catch {
+        return send(res, 401, { error: 'Google sign-in failed. Try again.' });
+      }
+      let user = users.find((u) => u.googleSub === claims.sub);
+      if (!user) {
+        const username = usernameFromGoogle(claims);
+        const name = String(claims.name || claims.email || username).replace(/\s+/g, ' ').trim().slice(0, 40) || username;
+        user = {
+          username, name, googleSub: claims.sub,
+          email: String(claims.email || '').toLowerCase(),
+          createdAt: new Date().toISOString(),
+        };
+        users.push(user);
+        saveJsonFile(USERS_FILE, users);
+      }
+      startSession(req, res, user.username);
+      return send(res, 200, { user: publicUser(user) });
     }
     if (p === '/api/signup' && req.method === 'POST') {
       const body = await readJsonBody(req);

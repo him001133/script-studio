@@ -105,6 +105,11 @@
   .authcard input:focus{border-color:#3a4c6d}
   .authcard .primary{margin-top:18px}
   .autherr{color:#ff9d9d;font-size:13px;margin:12px 0 0;min-height:1.2em}
+  .ordiv{display:flex;align-items:center;gap:12px;margin:16px 0;color:var(--mute);font-size:12px}
+  .ordiv::before,.ordiv::after{content:"";flex:1;height:1px;background:var(--line)}
+  #google-box{display:flex;flex-direction:column;gap:4px}
+  #google-box[hidden]{display:none}
+  #google-btn{display:flex;justify-content:center;min-height:40px}
   .fid{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:var(--gold);opacity:.85;margin-top:3px;word-break:break-all}
 </style>
 </head>
@@ -124,6 +129,10 @@
   <div class="card authcard">
     <h2 id="auth-title">Log in to Script Studio</h2>
     <p class="sub" id="auth-sub">Your films show in your own dashboard. Each film gets an ID from your username.</p>
+    <div id="google-box" hidden>
+      <div id="google-btn"></div>
+      <div class="ordiv"><span>or use a username</span></div>
+    </div>
     <div class="tabs">
       <button type="button" id="tab-login" class="on">Log in</button>
       <button type="button" id="tab-signup">Create account</button>
@@ -453,6 +462,51 @@ function signedOut() {
 
 $('#tab-login').onclick = () => setAuthMode('login');
 $('#tab-signup').onclick = () => setAuthMode('signup');
+
+// Google sign-in. The server gives a client id, then Google draws the button.
+async function googleSignIn(resp) {
+  const errEl = $('#auth-err');
+  errEl.textContent = '';
+  try {
+    const r = await fetch('/api/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credential: resp.credential }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Google sign-in failed.');
+    me = j.user;
+    showApp();
+    await load();
+    poll();
+    toast('Welcome, ' + me.name + '.');
+  } catch (err) {
+    errEl.textContent = err.message;
+  }
+}
+
+(async function setupGoogle() {
+  try {
+    const r = await fetch('/api/signin-config');
+    const cfg = await r.json().catch(() => ({}));
+    if (!cfg.googleClientId) return;
+    await new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = true;
+      s.defer = true;
+      s.onload = res;
+      s.onerror = rej;
+      document.head.appendChild(s);
+    });
+    if (!window.google || !window.google.accounts) return;
+    window.google.accounts.id.initialize({ client_id: cfg.googleClientId, callback: googleSignIn });
+    window.google.accounts.id.renderButton($('#google-btn'), {
+      type: 'standard', theme: 'filled_black', size: 'large', text: 'continue_with', shape: 'pill', width: 340,
+    });
+    $('#google-box').hidden = false;
+  } catch { /* the username form still works */ }
+})();
 
 $('#auth-form').onsubmit = async (e) => {
   e.preventDefault();

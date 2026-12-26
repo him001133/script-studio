@@ -46,6 +46,27 @@ fly volumes create studio_data --size 1
 fly deploy
 ```
 
+## Google sign-in (no captcha)
+
+The page shows a "Continue with Google" button when the server has a Google
+client id. Google checks the account, so there is no robot captcha. It needs
+no client secret and no extra package.
+
+1. Open https://console.cloud.google.com/apis/credentials and pick or make a
+   project.
+2. If Google asks, set up the OAuth consent screen (External, add your email as
+   a test user while the app is in testing).
+3. Create credentials → OAuth client ID → Application type "Web application".
+4. Add the JavaScript origins: `https://script-studio-lmta.onrender.com` and,
+   for local tests, `http://localhost:3000`.
+5. Copy the client id (it ends with `.apps.googleusercontent.com`) and set the
+   environment variable `GOOGLE_CLIENT_ID` on the host. Render: Settings →
+   Environment → Add environment variable → save, then redeploy.
+
+Users who sign in with Google get a username from their email name, like
+`rahul` (or `rahul_2` if that name is taken). Films then get ids like
+`rahul-1a2b3c4d`. Username and password login stays as it is.
+
 ## Notes
 
 - Keep one instance. The render queue is in memory and the job list is one
