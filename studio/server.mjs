@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 const STUDIO = path.dirname(new URL(import.meta.url).pathname);
 const ROOT = path.dirname(STUDIO);
@@ -14,6 +16,12 @@ const FFMPEG = path.join(ROOT, '.tools', 'bin', 'ffmpeg');
 const PORT = Number(process.env.PORT || 3000);
 const MAX_SECONDS = 300;
 const MAX_CHARS = 20000;
+// Telegram storage. Films are sent to this chat and served from Telegram when set.
+const TG_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+const TG_CHAT = (process.env.TELEGRAM_CHAT_ID || '').trim();
+const TG_API = (process.env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/$/, '');
+const TG_MAX_BYTES = 19 * 1024 * 1024;
+const TG_DOWNLOAD_MAX = 20 * 1024 * 1024 + 64 * 1024;
 // Google sign-in. Set GOOGLE_CLIENT_ID to turn it on. It needs no client secret.
 const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
 // Voice models a user can pick. 'auto' matches the script language.
@@ -186,7 +194,7 @@ function scriptFromTopic(topic, language) {
 }
 
 function publicJob(j) {
-  const { script, ...rest } = j;
+  const { script, tg, ...rest } = j;
   return rest;
 }
 
@@ -368,6 +376,131 @@ function runStage(cmd, args, job, onLine) {
   });
 }
 
+// --- Telegram storage -------------------------------------------------------
+
+async function tgCall(method, payload) {
+  const r = await fetch(`${TG_API}/bot${TG_TOKEN}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.description || `Telegram ${method} failed (HTTP ${r.status})`);
+  return j.result;
+}
+
+function encodeToSize(src, out, videoKbps, audioKbps) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-i', src,
+      '-c:v', 'libx264', '-preset', 'veryfast', '-b:v', `${videoKbps}k`,
+      '-maxrate', `${Math.round(videoKbps * 1.3)}k`, '-bufsize', `${Math.round(videoKbps * 2)}k`,
+      '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', `${audioKbps}k`,
+      '-movflags', '+faststart', '-shortest', out], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '';
+    child.stderr.on('data', (d) => { err += d.toString(); if (err.length > 4000) err = err.slice(-4000); });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(err.trim().split('\n').slice(-3).join('\n') || `ffmpeg exit ${code}`));
+    });
+  });
+}
+
+async function fitForTelegram(file, duration, job) {
+  const sizeOf = (f) => fs.statSync(f).size;
+  for (let attempt = 0; attempt < 2 && sizeOf(file) > TG_MAX_BYTES; attempt++) {
+    const target = Math.floor(TG_MAX_BYTES * (attempt === 0 ? 0.92 : 0.8));
+    const totalKbps = Math.floor((target * 8) / Math.max(duration || 1, 1) / 1000);
+    const audioKbps = 96;
+    const videoKbps = Math.max(160, totalKbps - audioKbps);
+    job.stage = 'Shrinking the film to fit Telegram';
+    job.progress = 96;
+    saveJobs();
+    const out = file.replace(/\.mp4$/, '.fit.mp4');
+    await encodeToSize(file, out, videoKbps, audioKbps);
+    if (sizeOf(out) >= sizeOf(file)) { fs.rmSync(out, { force: true }); break; }
+    fs.renameSync(out, file);
+  }
+  if (sizeOf(file) > TG_MAX_BYTES) {
+    throw new Error('The film is still larger than 19 MB after shrinking. Use a shorter script.');
+  }
+}
+
+async function tgSendVideo(file, title) {
+  const buf = fs.readFileSync(file);
+  if (buf.length > 49 * 1024 * 1024) throw new Error('The film is larger than the 50 MB Telegram upload limit.');
+  const form = new FormData();
+  form.append('chat_id', TG_CHAT);
+  form.append('caption', String(title || 'Script Studio film').slice(0, 1024));
+  form.append('supports_streaming', 'true');
+  form.append('video', new Blob([buf], { type: 'video/mp4' }), 'film.mp4');
+  const r = await fetch(`${TG_API}/bot${TG_TOKEN}/sendVideo`, {
+    method: 'POST', body: form, signal: AbortSignal.timeout(300000),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error('Telegram upload failed: ' + (j.description || `HTTP ${r.status}`));
+  const result = j.result || {};
+  const v = result.video || result.document || result.animation || {};
+  if (!v.file_id) throw new Error('Telegram did not return a file id for the film.');
+  return { fileId: v.file_id, messageId: result.message_id || null, fileSize: v.file_size || buf.length };
+}
+
+const tgFetches = new Map();
+const TG_CACHE_LIMIT = 300 * 1024 * 1024;
+
+function pruneTgCache(keep) {
+  try {
+    const entries = [];
+    for (const name of fs.readdirSync(DATA)) {
+      const f = path.join(DATA, name, '.tgcache', 'video.mp4');
+      try { const st = fs.statSync(f); entries.push({ f, mtime: st.mtimeMs, size: st.size }); } catch { /* none */ }
+    }
+    entries.sort((a, b) => a.mtime - b.mtime);
+    let total = entries.reduce((n, e) => n + e.size, 0);
+    for (const e of entries) {
+      if (total <= TG_CACHE_LIMIT) break;
+      if (e.f === keep) continue;
+      fs.rmSync(e.f, { force: true });
+      total -= e.size;
+    }
+  } catch { /* cache cleanup is optional */ }
+}
+
+async function fetchFromTelegram(fileId, dest) {
+  const meta = await tgCall('getFile', { file_id: fileId });
+  if (!meta.file_path) throw new Error('Telegram did not give a file path.');
+  if (meta.file_size && meta.file_size > TG_DOWNLOAD_MAX) {
+    throw new Error('The film is too large to fetch through the Telegram Bot API (over 20 MB).');
+  }
+  const r = await fetch(`${TG_API}/file/bot${TG_TOKEN}/${meta.file_path}`);
+  if (!r.ok) throw new Error(`Telegram file download failed (HTTP ${r.status})`);
+  const tmp = dest + '.part';
+  await pipeline(Readable.fromWeb(r.body), fs.createWriteStream(tmp));
+  const got = fs.statSync(tmp).size;
+  if (got > TG_DOWNLOAD_MAX) {
+    fs.rmSync(tmp, { force: true });
+    throw new Error('The film is too large to fetch through the Telegram Bot API (over 20 MB).');
+  }
+  fs.renameSync(tmp, dest);
+}
+
+async function tgVideoFile(id, fileId) {
+  const dest = path.join(DATA, id, '.tgcache', 'video.mp4');
+  if (fs.existsSync(dest) && fs.statSync(dest).size > 0) {
+    try { fs.utimesSync(dest, new Date(), new Date()); } catch { /* optional */ }
+    return dest;
+  }
+  if (!tgFetches.has(id)) {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    const p = fetchFromTelegram(fileId, dest)
+      .then(() => { pruneTgCache(dest); })
+      .finally(() => { tgFetches.delete(id); });
+    tgFetches.set(id, p);
+  }
+  await tgFetches.get(id);
+  return dest;
+}
+
 async function runQueue() {
   if (busy) return;
   const queued = jobs.filter((j) => j.status === 'queued');
@@ -426,6 +559,18 @@ async function runQueue() {
     job.progress = 2;
     saveJobs();
     await runStage(PY, [path.join('studio', 'render_film.py'), dir, job.id], job, parse);
+
+    const videoPath = path.join(dir, 'video.mp4');
+    if (TG_TOKEN && TG_CHAT) {
+      job.stage = 'Sending the film to Telegram';
+      job.progress = 96;
+      saveJobs();
+      await fitForTelegram(videoPath, job.duration, job);
+      const sent = await tgSendVideo(videoPath, job.title);
+      job.tg = sent;
+      // The film now lives in Telegram only. Remove the local copy.
+      fs.rmSync(videoPath, { force: true });
+    }
 
     job.status = 'done';
     job.stage = 'Ready';
@@ -669,13 +814,29 @@ const server = http.createServer(async (req, res) => {
     }
     const mediaMatch = p.match(/^\/media\/([^/]+)\/([a-z0-9.]+)$/);
     if (mediaMatch) {
-      const mjob = jobs.find((j) => j.id === mediaMatch[1]);
+      const mid = mediaMatch[1];
+      const mname = mediaMatch[2];
+      const mjob = jobs.find((j) => j.id === mid);
       if (!mjob) return send(res, 404, { error: 'Not found' });
       if (!mjob.seed) {
         const u = currentUser(req);
         if (!u || mjob.owner !== u.username) return send(res, 404, { error: 'Not found' });
       }
-      const file = mediaPath(mediaMatch[1], mediaMatch[2]);
+      if (mname === 'video.mp4' && !mjob.seed) {
+        if (mjob.tg && mjob.tg.fileId) {
+          if (!TG_TOKEN) return send(res, 503, { error: 'Telegram is not set up on the server.' });
+          try {
+            const file = await tgVideoFile(mid, mjob.tg.fileId);
+            return serveFile(req, res, file);
+          } catch (e) {
+            return send(res, 502, { error: 'Could not load the film from Telegram: ' + String(e.message || e) });
+          }
+        }
+        const legacy = path.join(DATA, mid, 'video.mp4');
+        if (fs.existsSync(legacy)) return serveFile(req, res, legacy);
+        return send(res, 404, { error: 'Not found' });
+      }
+      const file = mediaPath(mid, mname);
       if (!file) return send(res, 404, { error: 'Not found' });
       return serveFile(req, res, file);
     }

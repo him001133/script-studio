@@ -8,8 +8,21 @@ It needs:
 - ffmpeg for encoding
 - headless Chromium (Playwright) for frame capture
 - outbound internet, so the voice model can make narration
-- a disk for the rendered films, mounted at `/app/studio/data`
+- a disk for the job list (`jobs.json`), thumbnails and a small video cache,
+  mounted at `/app/studio/data`
 - at least 1 GB RAM (2 GB is safer with Chromium), one instance only
+
+The finished films are stored in Telegram, not on the disk. Every film is sent
+ to one Telegram chat after it renders, and the studio serves it from Telegram.
+Set these environment variables on the host:
+
+- `TELEGRAM_BOT_TOKEN`: token of a Telegram bot (from @BotFather)
+- `TELEGRAM_CHAT_ID`: the chat or channel that receives the films (for example
+  `@my_channel` or a numeric chat id). Add the bot to that chat first.
+
+The Telegram Bot API lets bots download files up to 20 MB. The studio keeps
+ each film under 19 MB: if a film is larger, it encodes it again at a lower
+ bitrate before the upload.
 
 The `Dockerfile` in the project root sets all of this up.
 
@@ -71,7 +84,8 @@ Users who sign in with Google get a username from their email name, like
 
 - Keep one instance. The render queue is in memory and the job list is one
   file (`studio/data/jobs.json`), so two instances would fight over it.
-- A restart clears jobs that were still rendering. Finished films stay on disk.
+- A restart clears jobs that were still rendering. Finished films are in
+  Telegram and stay available as long as the job list stays on disk.
 - Users and sessions are files on the same disk (`studio/data/users.json` and
   `studio/data/sessions.json`). Each user sees only their own films. A film id
   starts with the username, for example `rahul-1a2b3c4d`. On a host without a
