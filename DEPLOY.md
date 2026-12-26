@@ -51,6 +51,11 @@ fly deploy
 - Keep one instance. The render queue is in memory and the job list is one
   file (`studio/data/jobs.json`), so two instances would fight over it.
 - A restart clears jobs that were still rendering. Finished films stay on disk.
+- Users and sessions are files on the same disk (`studio/data/users.json` and
+  `studio/data/sessions.json`). Each user sees only their own films. A film id
+  starts with the username, for example `rahul-1a2b3c4d`. On a host without a
+  persistent disk, accounts and films are lost at each restart. Mount a disk
+  (Render Standard plan) to keep them.
 - The sample film (`part 5/out/...`) is not in the image. A new install shows
   only the films that users make.
 - Set the environment variable `PORT` only if the host needs a different port.
