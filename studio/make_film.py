@@ -88,6 +88,12 @@ def parse_script(text):
 VOICES = {
     "hi-IN-MadhurNeural": "hindi",
     "hi-IN-SwaraNeural": "hindi",
+    "en-US-AndrewMultilingualNeural": "hindi",
+    "en-US-AvaMultilingualNeural": "hindi",
+    "en-US-BrianMultilingualNeural": "hindi",
+    "en-US-EmmaMultilingualNeural": "hindi",
+    "mr-IN-AarohiNeural": "hindi",
+    "mr-IN-ManoharNeural": "hindi",
     "en-IN-PrabhatNeural": "english",
     "en-IN-NeerjaNeural": "english",
     "en-IN-NeerjaExpressiveNeural": "english",

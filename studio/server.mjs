@@ -17,6 +17,9 @@ const MAX_CHARS = 20000;
 // Voice models a user can pick. 'auto' matches the script language.
 const VOICES = new Set([
   'hi-IN-MadhurNeural', 'hi-IN-SwaraNeural',
+  'en-US-AndrewMultilingualNeural', 'en-US-AvaMultilingualNeural',
+  'en-US-BrianMultilingualNeural', 'en-US-EmmaMultilingualNeural',
+  'mr-IN-AarohiNeural', 'mr-IN-ManoharNeural',
   'en-IN-PrabhatNeural', 'en-IN-NeerjaNeural', 'en-IN-NeerjaExpressiveNeural',
   'en-GB-OliverNeural', 'en-GB-HollieNeural',
   'en-US-AndrewNeural', 'en-US-AvaNeural', 'en-US-BrianNeural', 'en-US-EmmaNeural',
