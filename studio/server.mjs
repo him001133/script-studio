@@ -225,6 +225,28 @@ const SESSION_DAYS = 30;
 let users = [];
 let sessions = {};
 const loginFails = new Map();
+const signupHits = new Map();
+const jobHits = new Map();
+
+// A simple per-key limit. Returns true when the key is over the limit.
+function overLimit(map, key, limit, windowMs) {
+  const now = Date.now();
+  let rec = map.get(key);
+  if (!rec || now - rec.at >= windowMs) {
+    rec = { count: 0, at: now };
+    map.set(key, rec);
+  }
+  rec.count += 1;
+  if (map.size > 5000) {
+    for (const [k, v] of map) if (now - v.at >= windowMs) map.delete(k);
+  }
+  return rec.count > limit;
+}
+
+function clientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return xff || req.socket.remoteAddress || '';
+}
 
 function loadJsonFile(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
@@ -281,6 +303,7 @@ async function verifyGoogleToken(token) {
   if (!ok) throw new Error('Bad token signature.');
   if (claims.iss !== 'accounts.google.com' && claims.iss !== 'https://accounts.google.com') throw new Error('Bad issuer.');
   if (claims.aud !== GOOGLE_CLIENT_ID) throw new Error('Bad audience.');
+  if (claims.email_verified === false) throw new Error('Email not verified.');
   if (!claims.exp || claims.exp * 1000 < Date.now()) throw new Error('Token expired.');
   if (!claims.sub) throw new Error('Bad token.');
   return claims;
@@ -672,9 +695,28 @@ function mediaPath(id, name) {
   return path.join(dir, name);
 }
 
+const STATIC_RE = /^\/(?:media|voices|scene|vendor|fonts|favicon)/;
+
+function logRequest(req, res, p) {
+  if (STATIC_RE.test(p)) return;
+  const ua = String(req.headers['user-agent'] || '-').replace(/[\r\n]/g, ' ').slice(0, 120);
+  console.log(`${new Date().toISOString()} ${clientIp(req)} ${req.method} ${p.slice(0, 160)} ${res.statusCode} "${ua}"`);
+}
+
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
-  const p = decodeURIComponent(url.pathname);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  let p = '/';
+  try {
+    p = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+  } catch {
+    p = String(req.url || '/').slice(0, 160);
+    res.on('finish', () => logRequest(req, res, p));
+    return send(res, 400, { error: 'Bad request.' });
+  }
+  res.on('finish', () => logRequest(req, res, p));
 
   try {
     if (p.startsWith('/api/') && req.method !== 'GET' && !sameOrigin(req)) {
@@ -712,6 +754,9 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { user: publicUser(user) });
     }
     if (p === '/api/signup' && req.method === 'POST') {
+      if (overLimit(signupHits, clientIp(req), 20, 3600000)) {
+        return send(res, 429, { error: 'Too many accounts from this address. Try again later.' });
+      }
       const body = await readJsonBody(req);
       const username = String(body.username || '').trim().toLowerCase();
       const name = String(body.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -735,7 +780,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const username = String(body.username || '').trim().toLowerCase();
       const password = String(body.password || '');
-      const key = (req.socket.remoteAddress || '') + '|' + username;
+      const key = clientIp(req) + '|' + username;
       const now = Date.now();
       const rec = loginFails.get(key);
       if (rec && rec.until > now) {
@@ -743,7 +788,7 @@ const server = http.createServer(async (req, res) => {
       }
       const user = users.find((u) => u.username === username);
       let ok = false;
-      if (user) {
+      if (user && user.salt && user.hash) {
         const got = Buffer.from(hashPassword(password, user.salt), 'hex');
         const want = Buffer.from(user.hash, 'hex');
         ok = got.length === want.length && crypto.timingSafeEqual(got, want);
@@ -782,6 +827,9 @@ const server = http.createServer(async (req, res) => {
       }
       if (script.length < 8) return send(res, 400, { error: 'Type a topic first.' });
       if (script.length > MAX_CHARS) return send(res, 400, { error: `The script is too long. Maximum ${MAX_CHARS} characters.` });
+      if (overLimit(jobHits, u.username, 10, 3600000)) {
+        return send(res, 429, { error: 'You made many films in the last hour. Wait a little and try again.' });
+      }
       if (jobs.some((j) => ['queued', 'narration', 'rendering', 'encoding'].includes(j.status))) {
         return send(res, 409, { error: 'Another video is rendering now. Try again when it is ready.' });
       }
@@ -855,7 +903,8 @@ const server = http.createServer(async (req, res) => {
     }
     return serveFile(req, res, file);
   } catch (e) {
-    return send(res, 500, { error: String(e.message || e) });
+    console.error('Request failed:', p, e && e.message ? e.message : e);
+    return send(res, 500, { error: 'The server could not finish this request.' });
   }
 });
 
